@@ -3688,7 +3688,7 @@ dependencies = [
 
 [[package]]
 name = "wecom"
-version = "1.3.4"
+version = "1.3.5"
 dependencies = [
  "anstyle",
  "assert-json-diff",
@@ -3723,7 +3723,7 @@ dependencies = [
 
 [[package]]
 name = "wecom-cli"
-version = "1.3.4"
+version = "1.3.5"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -3788,7 +3788,7 @@ dependencies = [
 
 [[package]]
 name = "wecom-transport"
-version = "1.3.4"
+version = "1.3.5"
 dependencies = [
  "assert-json-diff",
  "bytes",
