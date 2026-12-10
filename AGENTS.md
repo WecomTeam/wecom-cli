@@ -29,7 +29,7 @@ Cargo workspace（`resolver = "3"`，edition 2024）+ pnpm workspace（仅管理
 | `crates/wecom-cli/` | 二进制（bin）：`main.rs` 装配入口、`auth` 鉴权体系、config/env/logging、`WecomBackend` |
 | `crates/wecom-transport/` | 传输层：`TransportBackend` trait、reqwest HTTP 后端、信封 trait、端点目录泛型、长任务轮询 |
 | `bin/wecom.js` | npm 入口脚本：定位并 exec 当前平台的二进制 |
-| `packages/*` | 各平台 npm 二进制包（`optionalDependencies` 分发：darwin/linux × x64/arm64、win32-x64） |
+| `packages/*` | 各平台 npm 二进制包（`optionalDependencies` 分发：darwin/linux × x64/arm64、win32-x64、openharmony-arm64） |
 | `skills/*` | 内置 Agent Skills（14 个，导航见 `docs/skills.md`） |
 | `docs/` | 持续维护的使用与开发文档（入口 `docs/README.md`） |
 

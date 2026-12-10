@@ -60,6 +60,60 @@ fn keyring_available() -> bool {
     true
 }
 
+/// `doctor` 的 keyring 探针结果。
+pub(crate) enum KeyringProbe {
+    /// 系统 keyring 可用，set/get/delete 往返一致。
+    Available(String),
+    /// 当前平台没有可用的系统 keyring（如 OHOS / 无 D-Bus 环境），文件回退生效。
+    Unavailable(String),
+    /// keyring 存在但行为异常，需要排查。
+    Failed(String),
+}
+
+/// 探测系统 keyring 是否可用：使用独立的 service/user，不触碰真实加密密钥。
+pub(crate) fn probe_keyring() -> KeyringProbe {
+    if !keyring_available() {
+        return KeyringProbe::Unavailable("测试构建禁用 keyring".into());
+    }
+
+    let user = format!("doctor-probe:{}", std::process::id());
+    let entry = match keyring::Entry::new("wecom-cli-doctor", &user) {
+        Ok(entry) => entry,
+        Err(error) => return classify_keyring_error("Entry::new", error),
+    };
+
+    const PROBE: &str = "wecom-cli-doctor-probe";
+    if let Err(error) = entry.set_password(PROBE) {
+        return classify_keyring_error("set_password", error);
+    }
+    match entry.get_password() {
+        Ok(value) if value == PROBE => {}
+        Ok(_) => {
+            let _ = entry.delete_credential();
+            return KeyringProbe::Failed("get_password 读回内容不一致".into());
+        }
+        Err(error) => {
+            let _ = entry.delete_credential();
+            return classify_keyring_error("get_password", error);
+        }
+    }
+    if let Err(error) = entry.delete_credential() {
+        return KeyringProbe::Failed(format!("delete_credential 失败：{error}"));
+    }
+    KeyringProbe::Available("set/get/delete 往返一致".into())
+}
+
+fn classify_keyring_error(op: &str, error: keyring::Error) -> KeyringProbe {
+    use keyring::Error;
+    match error {
+        Error::PlatformFailure(_)
+        | Error::NoStorageAccess(_)
+        | Error::NoDefaultStore
+        | Error::NotSupportedByStore(_) => KeyringProbe::Unavailable(format!("{op}：{error}")),
+        other => KeyringProbe::Failed(format!("{op}：{other}")),
+    }
+}
+
 /// 由配置目录计算 keyring user 名（路径规范化后 SHA-256 hex 后缀，隔离沙箱）。
 fn keyring_user_for(dir: &Path) -> String {
     let dir = normalize_path(&std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf()));

@@ -227,8 +227,15 @@ fn env_var(name: &str) -> Option<String> {
 /// `Policy` 构造期解析一次）；Windows 取账户的 `LocalAppData\Temp`（`dirs`
 /// 走 Known Folder API，不受 `TMP`/`TEMP` 影响）。取不到时丢弃该 root
 /// （fail-closed），workspace 只留 cwd。
+///
+/// OHOS（鸿蒙 PC）例外：不把 `/tmp` 作为稳定 root（其可写性随应用沙箱/
+/// 系统版本而异），也不接受 `HOME`/`TMPDIR` 作为 root；因此返回 `None`，
+/// workspace 只保留 cwd。需要临时文件的能力由 cwd 承担；`doctor` 会显式
+/// 报告“无固定临时目录”，并改用 cwd 做大文件往返校验。
 pub(crate) fn pinned_temp_dir() -> Option<PathBuf> {
-    #[cfg(unix)]
+    #[cfg(target_env = "ohos")]
+    let value = None;
+    #[cfg(all(unix, not(target_env = "ohos")))]
     let value = Some(PathBuf::from("/tmp"));
     #[cfg(windows)]
     let value = dirs::data_local_dir().map(|d| d.join("Temp"));
@@ -381,11 +388,18 @@ mod tests {
 
     // ========== pinned_temp_dir ==========
 
-    /// P0：[pinned_temp_dir] Unix 固定返回 /tmp（字面常量，天然不受 TMPDIR 影响）
-    #[cfg(unix)]
+    /// P0：[pinned_temp_dir] Unix（非 OHOS）固定返回 /tmp（字面常量，天然不受 TMPDIR 影响）
+    #[cfg(all(unix, not(target_env = "ohos")))]
     #[test]
     fn pinned_temp_dir_unix_is_literal_tmp() {
         assert_eq!(pinned_temp_dir(), Some(PathBuf::from("/tmp")));
+    }
+
+    /// P0：[pinned_temp_dir] OHOS 返回 None：不把 /tmp 作为稳定 root，也不接受 env 作为 root
+    #[cfg(target_env = "ohos")]
+    #[test]
+    fn pinned_temp_dir_ohos_is_none() {
+        assert_eq!(pinned_temp_dir(), None);
     }
 
     /// P0：[pinned_temp_dir] Windows 返回账户 Temp（绝对路径、以 Temp 结尾），

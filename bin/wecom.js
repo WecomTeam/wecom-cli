@@ -20,6 +20,7 @@ function getPlatformPackage() {
     'linux-arm64': '@wecom/cli-linux-arm64',
     'linux-x64': '@wecom/cli-linux-x64',
     'win32-x64': '@wecom/cli-win32-x64',
+    'openharmony-arm64': '@wecom/cli-openharmony-arm64',
   };
 
   const key = `${platform}-${arch}`;
@@ -70,4 +71,15 @@ try {
   if (error.status != null) {
     process.exit(error.status);
   }
+  // 子进程被信号杀死时 status 为 null：不能静默退出 0，否则 CI 会把崩溃当成通过。
+  // 按 shell 惯例返回 128 + signal number。
+  if (error.signal) {
+    const signalNumber = os.constants.signals[error.signal];
+    console.error(
+      `Error: wecom-cli terminated by signal ${error.signal}` +
+        (signalNumber ? ` (${128 + signalNumber})` : ''),
+    );
+    process.exit(signalNumber ? 128 + signalNumber : 1);
+  }
+  process.exit(1);
 }

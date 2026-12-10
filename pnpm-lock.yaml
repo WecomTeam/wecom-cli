@@ -160,6 +160,8 @@ importers:
 
   packages/linux-x64: {}
 
+  packages/openharmony-arm64: {}
+
   packages/win32-x64: {}
 
 packages:

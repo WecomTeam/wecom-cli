@@ -54,6 +54,7 @@ async fn main() {
         let mut allowed_roots = vec![fs_cwd.as_path()];
         let pinned_tmp = config::pinned_temp_dir();
         if let Some(tmp) = &pinned_tmp {
+            // root 缺失时由 wecom-fs 的写入路径（acquire(create_missing=true)）创建。
             allowed_roots.push(tmp.as_path());
         }
         let workspace_fs = wecom_fs::SandboxedFs::new().with_policy(
@@ -90,6 +91,9 @@ async fn main() {
         // 调用落入"命令未找到"路径（InvalidSubcommand，退出码 2）。
         #[cfg(not(feature = "skip-auth-check"))]
         let builder = builder.command(cmd::auth::custom_command());
+
+        // 环境自检不依赖授权，所有构建都注册。
+        let builder = builder.command(cmd::doctor::custom_command());
 
         let client = builder.build()?;
 

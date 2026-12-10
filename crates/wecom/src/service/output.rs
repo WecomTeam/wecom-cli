@@ -845,6 +845,9 @@ mod tests {
         };
 
         info.file.write_all(b"partial").await.unwrap();
+        // tokio 1.53 的 File::poll_write 先拷贝进内部缓冲、提交后台写就返回；
+        // 不 flush 直接走 rollback 丢弃句柄，随后的 fs::read 会与后台写竞态。
+        info.file.flush().await.unwrap();
 
         info.rollback().await;
 

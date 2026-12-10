@@ -11,6 +11,7 @@
 | `wecom-cli <service> [resource...] <method> [flags]` | 调用远程服务方法。`service` 由服务端 discovery 动态下发，方法可能带嵌套资源路径（如 `message aibot sessions list`） |
 | `wecom-cli <service> +<helper> [flags]` | 本地 helper（`+` 前缀），由产品层注册 |
 | `wecom-cli auth <init\|show>` | 授权管理（内建扩展命令） |
+| `wecom-cli doctor` | 环境自检：检测当前环境是否满足 wecom-cli 正常运行（内建扩展命令，不触网读写业务数据） |
 | `wecom-cli schema ...` / `wecom-cli cache ...` | 内建命令（隐藏在 `--help` 之外，见下文） |
 
 说明：
@@ -51,6 +52,23 @@ wecom-cli auth show
 | 参数 | 说明 |
 | --- | --- |
 | `--status` | 仅输出 `authorized` / `unauthorized` 单行，便于脚本判断 |
+
+## 环境自检 `doctor`
+
+检测当前环境是否满足 `wecom-cli` 的正常运行，不依赖授权、不读写远端业务数据：
+
+```bash
+wecom-cli doctor
+wecom-cli doctor --phase env,fs --max-mb 10 --out /tmp/doctor.json
+```
+
+检查分六组：`env`（运行环境）、`fs`（配置目录往返、固定临时目录/cwd 大文件读写、沙箱写读删与越界拒绝）、`crypto`（AES-256-GCM 往返、keyring 可用性、凭据文件）、`net`（DNS 与 TLS）、`output`（JSON 序列化、TTY）、`edge`（并发写、Unicode 文件名）。报告为固定 schema 的 JSON，退出码 `0` 表示无 FAIL、`1` 表示存在 FAIL（SKIP 不计为失败）。
+
+| 参数 | 说明 |
+| --- | --- |
+| `--out <PATH>` | 报告输出路径（默认 `./doctor.json`） |
+| `--phase <GROUPS>` | 只跑指定组，逗号分隔，或 `all`（默认） |
+| `--max-mb <MB>` | 大文件读写校验的大小（默认 10） |
 
 ## 查看帮助 `--help`
 
@@ -113,7 +131,7 @@ wecom-cli doc search --json '{"keywords":["周报"],"limit":10}'
 输出形态：
 
 - 默认：compact JSON 输出到 stdout
-- 下载：下载类方法把文件落盘到当前目录（`--output-dir` 可改目录、`--output` 可指定完整路径），stdout 输出 `DownloadResult` JSON（含 `content_type`、`file_path`、`size`），文件以 `0600` 权限落盘
+- 下载：下载类方法把文件落盘到当前目录（`--output-dir` 可改目录、`--output` 可指定完整路径），stdout 输出 `DownloadResult` JSON（含 `content_type`、`file_path`、`size`）；创建时按 `0600` 请求权限，部分平台（如 OpenHarmony 的用户存储）最终权限由文件系统策略决定，实测可能为 `0660`
 - 写文件：任意方法可用 `--output` 把响应体写入指定文件；JSON 响应的落盘只能走 `--output` 或 shell 重定向，`--output-dir` 不产生 JSON 文件
 - 分页：NDJSON 多行输出（`--output` 时写入文件）
 
@@ -133,8 +151,8 @@ wecom-cli cache clear                        # 清除所有 discovery 缓存
 | 项目 | 默认位置 | 备注 |
 | --- | --- | --- |
 | 配置目录 | `~/.config/wecom` | 可由 `WECOM_CLI_CONFIG_DIR` 覆盖 |
-| 凭据文件 | `<config_dir>/credentials.enc` | `auth init` 时创建；AES-256-GCM 加密（0600），bot 信息与 token 共存于同一文件 |
-| 加密密钥 | 系统 keyring 或 `<config_dir>/.encryption_key` | 无系统 keyring 时的文件回退（0600） |
+| 凭据文件 | `<config_dir>/credentials.enc` | `auth init` 时创建；AES-256-GCM 加密（创建时请求 `0600`，最终权限受平台文件系统策略影响），bot 信息与 token 共存于同一文件 |
+| 加密密钥 | 系统 keyring 或 `<config_dir>/.encryption_key` | 无系统 keyring 时的文件回退（创建时请求 `0600`，最终权限受平台文件系统策略影响） |
 | discovery 缓存 | `<config_dir>/cache` | 服务目录与 schema 缓存，TTL 60 秒 |
 | 下载目录 | 当前工作目录 | 下载类方法的文件默认落盘位置；单次调用可用 `--output-dir` 覆盖 |
 

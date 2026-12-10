@@ -7,7 +7,8 @@ mod cipher;
 mod keystore;
 
 pub(crate) use keystore::{
-    encrypt_data, generate_random_key, load_existing_key, save_key, try_decrypt_data,
+    KeyringProbe, encrypt_data, generate_random_key, load_existing_key, probe_keyring, save_key,
+    try_decrypt_data,
 };
 
 use std::path::Path;

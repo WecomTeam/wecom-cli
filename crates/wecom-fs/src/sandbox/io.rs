@@ -8,7 +8,9 @@
 //! 2. [`acquire`] — pin a `Dir` handle and re-express the target as a path
 //!    relative to it.  On Linux this makes `openat2` + `RESOLVE_BENEATH` the
 //!    enforcement mechanism, so a component swapped between the check and the
-//!    operation cannot escape the handle.
+//!    operation cannot escape the handle.  On OpenHarmony the kernel/terminal
+//!    seccomp rejects `openat2` outright, so the handle-relative hop goes
+//!    through [`handle_io`]'s per-component `openat` backend instead.
 //! 3. the operation itself, plus the one assertion `cap-std` does not
 //!    cover: the [`atomic_write`] target's link count.  There is no
 //!    fd-level deny-identity or cross-mount assertion: both would defend
@@ -28,6 +30,7 @@ use std::path::{Path, PathBuf};
 use cap_std::ambient_authority;
 use cap_std::fs::Dir;
 
+use super::handle_io::{self, CreateNew};
 use super::policy::{Policy, is_under};
 use crate::Result;
 use crate::api::{DirEntry, Error};
@@ -155,21 +158,12 @@ fn parent_of(real: &Path) -> PathBuf {
 /// directories — the same mode [`acquire`] gives the pinned root itself,
 /// instead of the umask-default 0o777).
 ///
-/// Recursive creation is a no-op for existing directories (an existing
-/// *file* component fails with `AlreadyExists`, and the later open then
-/// reports `NotADirectory` — the desired error).
+/// Recursive creation is a no-op for existing directories; an existing
+/// *file* component fails here (`AlreadyExists` / `NotADirectory` depending
+/// on the backend), and the later open reports `NotADirectory` — the
+/// desired error.
 fn create_dir_all(dir: &Dir, rel: &Path, mode: u32) -> Result<()> {
-    let mut builder = cap_std::fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    {
-        use cap_std::fs::DirBuilderExt;
-        builder.mode(mode);
-    }
-    #[cfg(not(unix))]
-    let _ = mode;
-
-    dir.create_dir_with(rel, &builder)
+    handle_io::create_dir_all(dir, rel, mode)
         .map_err(|e| Error::io(format!("Failed to create directory {}", rel.display()), e))
 }
 
@@ -182,11 +176,8 @@ pub(super) fn open_file(path: &Path, policy: &Policy) -> Result<(PathBuf, File)>
     let real = policy.check(path)?;
     let rooted = acquire(&real, policy, false)?;
 
-    let file = rooted
-        .dir
-        .open(rooted.rel_or_dot())
-        .map_err(|e| Error::io(format!("Failed to open {}", real.display()), e))?
-        .into_std();
+    let file = handle_io::open_read(&rooted.dir, rooted.rel_or_dot())
+        .map_err(|e| Error::io(format!("Failed to open {}", real.display()), e))?;
 
     Ok((real, file))
 }
@@ -199,20 +190,15 @@ pub(super) fn list_dir(dir: &Path, policy: &Policy) -> Result<Vec<DirEntry>> {
     let real = policy.check(dir)?;
     let rooted = acquire(&real, policy, false)?;
 
-    let read_dir = rooted
-        .dir
-        .read_dir(rooted.rel_or_dot())
+    let entries = handle_io::read_dir(&rooted.dir, rooted.rel_or_dot())
         .map_err(|e| Error::io(format!("Failed to read directory {}", real.display()), e))?;
 
-    Ok(read_dir
-        .flatten()
-        .map(|e| {
-            let file_type = e.file_type().ok();
-            DirEntry {
-                path: real.join(e.file_name()),
-                is_dir: file_type.as_ref().is_some_and(|t| t.is_dir()),
-                is_file: file_type.as_ref().is_some_and(|t| t.is_file()),
-            }
+    Ok(entries
+        .into_iter()
+        .map(|entry| DirEntry {
+            path: real.join(&entry.file_name),
+            is_dir: entry.is_dir,
+            is_file: entry.is_file,
         })
         .collect())
 }
@@ -330,35 +316,27 @@ pub(super) fn create_file(path: &Path, policy: &Policy) -> Result<(PathBuf, File
         create_dir_all(&rooted.dir, parent, 0o700)?;
     }
 
-    let mut opts = cap_std::fs::OpenOptions::new();
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use cap_std::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-    // Windows: the handle tightens its own DACL (see [`restrict_to_owner`]),
-    // which needs `WRITE_DAC` on it — request the right at open time; the
-    // access check grants it to the creator implicitly.
     #[cfg(windows)]
-    {
-        use cap_std::fs::OpenOptionsExt;
-        use windows_sys::Win32::Foundation::GENERIC_WRITE;
-        use windows_sys::Win32::Storage::FileSystem::WRITE_DAC;
+    let opts = CreateNew {
+        mode: 0o600,
+        // Windows: the handle tightens its own DACL (see [`restrict_to_owner`]),
+        // which needs `WRITE_DAC` on it — request the right at open time; the
+        // access check grants it to the creator implicitly.
+        access_mode: {
+            use windows_sys::Win32::Foundation::GENERIC_WRITE;
+            use windows_sys::Win32::Storage::FileSystem::WRITE_DAC;
+            Some(GENERIC_WRITE | WRITE_DAC)
+        },
+    };
+    #[cfg(not(windows))]
+    let opts = CreateNew { mode: 0o600 };
 
-        opts.access_mode(GENERIC_WRITE | WRITE_DAC);
-    }
-
-    let file = rooted
-        .dir
-        .open_with(&rooted.rel, &opts)
-        .map_err(|e| {
-            Error::io(
-                format!("Failed to create output file {}", real.display()),
-                e,
-            )
-        })?
-        .into_std();
+    let file = handle_io::create_new(&rooted.dir, &rooted.rel, &opts).map_err(|e| {
+        Error::io(
+            format!("Failed to create output file {}", real.display()),
+            e,
+        )
+    })?;
 
     // Windows: fulfil the 0o600 contract through the open handle (see
     // [`restrict_to_owner`]); best effort — the file is kept on failure.
@@ -408,37 +386,29 @@ pub(super) fn atomic_write(
         unique_atomic_id()
     ));
 
-    let mut opts = cap_std::fs::OpenOptions::new();
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use cap_std::fs::OpenOptionsExt;
-        opts.mode(mode);
-    }
-    // Windows: an owner-only target is tightened through this handle (see
-    // [`restrict_to_owner`]), which needs `WRITE_DAC` on it.  A
-    // group-readable target keeps the inherited ACL and needs no extra right.
     #[cfg(windows)]
-    if mode & 0o077 == 0 {
-        use cap_std::fs::OpenOptionsExt;
-        use windows_sys::Win32::Foundation::GENERIC_WRITE;
-        use windows_sys::Win32::Storage::FileSystem::WRITE_DAC;
+    let opts = CreateNew {
+        mode,
+        // Windows: an owner-only target is tightened through this handle (see
+        // [`restrict_to_owner`]), which needs `WRITE_DAC` on it.  A
+        // group-readable target keeps the inherited ACL and needs no extra right.
+        access_mode: if mode & 0o077 == 0 {
+            use windows_sys::Win32::Foundation::GENERIC_WRITE;
+            use windows_sys::Win32::Storage::FileSystem::WRITE_DAC;
+            Some(GENERIC_WRITE | WRITE_DAC)
+        } else {
+            None
+        },
+    };
+    #[cfg(not(windows))]
+    let opts = CreateNew { mode };
 
-        opts.access_mode(GENERIC_WRITE | WRITE_DAC);
-    }
-    #[cfg(not(any(unix, windows)))]
-    let _ = mode;
-
-    let mut file = rooted
-        .dir
-        .open_with(&tmp_rel, &opts)
-        .map_err(|e| {
-            Error::io(
-                format!("Failed to create temp file for {}", real.display()),
-                e,
-            )
-        })?
-        .into_std();
+    let mut file = handle_io::create_new(&rooted.dir, &tmp_rel, &opts).map_err(|e| {
+        Error::io(
+            format!("Failed to create temp file for {}", real.display()),
+            e,
+        )
+    })?;
 
     // Windows: tighten the temp file's DACL before publish — the rename
     // preserves it, so the published target ends up restricted (W5).  Only
@@ -458,16 +428,14 @@ pub(super) fn atomic_write(
         file.sync_all()
             .map_err(|e| Error::io("Failed to sync temp file", e))?;
 
-        rooted
-            .dir
-            .rename(&tmp_rel, &rooted.dir, &rooted.rel)
+        handle_io::rename(&rooted.dir, &tmp_rel, &rooted.dir, &rooted.rel)
             .map_err(|e| Error::io(format!("Failed to publish file to {}", real.display()), e))
     })();
 
     if publish.is_err() {
         // Best-effort cleanup of the orphaned temp file.
         drop(file);
-        let _ = rooted.dir.remove_file(&tmp_rel);
+        let _ = handle_io::remove_file(&rooted.dir, &tmp_rel);
         publish?;
     }
 
@@ -501,9 +469,7 @@ fn unique_atomic_id() -> u64 {
 pub(super) fn remove_file(path: &Path, policy: &Policy) -> Result<()> {
     let real = policy.check(path)?;
     let rooted = acquire(&real, policy, false)?;
-    rooted
-        .dir
-        .remove_file(rooted.rel_or_dot())
+    handle_io::remove_file(&rooted.dir, rooted.rel_or_dot())
         .map_err(|e| Error::io(format!("Failed to remove {}", real.display()), e))
 }
 
@@ -523,16 +489,14 @@ pub(super) fn remove_file(path: &Path, policy: &Policy) -> Result<()> {
 /// non-Unix platforms lack `nlink` and skip the check.
 #[cfg(unix)]
 fn reject_multiply_linked_target(rooted: &Rooted, shown: &Path) -> Result<()> {
-    use cap_std::fs::MetadataExt;
-
-    let md = match rooted.dir.metadata(&rooted.rel) {
+    let md = match handle_io::metadata(&rooted.dir, &rooted.rel) {
         Ok(md) => md,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(Error::io(format!("Failed to stat {}", shown.display()), e)),
     };
-    if md.is_file() && md.nlink() > 1 {
+    if md.is_file && md.nlink > 1 {
         tracing::error!(
-            nlink = md.nlink(),
+            nlink = md.nlink,
             "sandbox: rejected atomic_write onto multiply-linked target"
         );
         return Err(Error::Permission(format!(

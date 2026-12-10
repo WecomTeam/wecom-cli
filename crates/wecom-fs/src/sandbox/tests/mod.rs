@@ -15,6 +15,8 @@
 
 mod checks;
 mod fs_trait;
+#[cfg(target_os = "linux")]
+mod handle_io;
 mod ops;
 mod resolve;
 

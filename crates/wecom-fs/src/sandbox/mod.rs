@@ -19,6 +19,7 @@
 //! the [`Fs`](crate::Fs) bridge).
 
 mod fs_impl;
+mod handle_io;
 mod io;
 mod paths;
 mod policy;

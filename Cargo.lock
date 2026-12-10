@@ -3777,6 +3777,7 @@ version = "0.1.0"
 dependencies = [
  "cap-std",
  "rand 0.10.2",
+ "rustix 1.1.4",
  "serde_json",
  "tempfile",
  "tokio",
