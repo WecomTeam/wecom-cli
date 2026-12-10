@@ -17,8 +17,9 @@ wecom-cli meeting original get --json '{...}'
 
 | 字段             | 类型    | 必填 | 说明                                                                                                                     |
 | ---------------- | ------- | ---- | ------------------------------------------------------------------------------------------------------------------------ |
-| `meeting_id`     | string  | 是   | 会议 ID（`mt` 前缀长字符串，如 `mtkSFfCg...`），非 9 位数字会议号                                                          |
-| `sub_meeting_id` | string  | 否   | 子会议 ID。**周期会议必传**（否则拿不到该场次的转写），取值来自 `list`/`search` 返回值，禁止编造；非周期会议不传 |
+| `meeting_id`     | string  | 否   | 会议 ID（`mt` 前缀长字符串，如 `mtkSFfCg...`），非 9 位数字会议号；与 `url` **二选一** |
+| `sub_meeting_id` | string  | 否   | 子会议 ID。**按 `meeting_id` 查周期会议时必传**（否则拿不到该场次的转写），取值来自 `list`/`search` 返回值，禁止编造；传 `url` 或非周期会议时不传 |
+| `url`            | string  | 否   | 会议入会链接，仅支持 `https://work.weixin.qq.com/webapp/tm/<token>`；与 `meeting_id` **二选一** |
 | `media_index`      | integer | 否   | 媒体索引，指定拉取第几段转写，从 0 开始。**不传则返回全部段的转写**；仅当用户明确要"第 N 段"时才传 `N-1`（第 1 段传 0、第 2 段传 1） |
 | `cursor`         | string  | 否   | 分页游标，首次请求不传                                                                                                     |
 | `limit`          | integer | 否   | 每页数量，默认 100，上限 500                                                                                               |
@@ -34,7 +35,7 @@ wecom-cli meeting original get --json '{...}'
 
 ## 约束
 
-- **前置依赖**：需先通过 `list` / `search` 定位到 `meeting_id`（周期会议还需 `sub_meeting_id`）。
+- **前置依赖**：`meeting_id` 与 `url` **二选一**——`meeting_id` 由 `list` / `search` 得到（周期会议还需 `sub_meeting_id`），或直接传会议入会链接 `url`（此时无需 `sub_meeting_id`）。
 - **`media_index` 默认不传**：不传时接口返回全部段的转写；**只有用户明确指定"第 N 段"时才传 `N-1`**（从 0 开始计数），禁止在用户未指定时自行传入或主动追问"要哪一段"。
 - `limit` 未传按 100，超过 500 按 500 处理。
 - `meeting_id` 是 `mt` 前缀长字符串，禁止误传 9 位会议号（`meeting_code`）。

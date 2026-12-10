@@ -76,9 +76,10 @@ wecom-cli meeting get --json '{...}'
 
 | 字段                           | 类型   | 必填 | 说明                                                 |
 | ------------------------------ | ------ | ---- | ---------------------------------------------------- |
-| `meeting_ids`                  | array  | 是   | 会议 ID 列表，最少 1 个，最多 10 个。超过 10 个时必须分批请求，每批不超过 10 个。**每个元素必须是对象（含 `meeting_id` 字段），不可传字符串** |
+| `meeting_ids`                  | array  | 否   | 会议 ID 列表。**与 `urls` 至少传一项，两者合计最多 10 个**，超出需分批请求。**每个元素必须是对象（含 `meeting_id` 字段），不可传字符串** |
 | `meeting_ids[].meeting_id`     | string | 是   | 会议 ID（长字符串, 如 `mtkSFfCg...`）, 非 9 位会议号 |
 | `meeting_ids[].sub_meeting_id` | string | 否   | 子会议 ID, 标记要查询周期会议中的哪一场。**周期会议必传**（没传的话不会返回子会议的信息），取值来自 `list`/`search` 返回值，禁止编造；非周期会议不传 |
+| `urls`                         | array  | 否   | 会议链接列表。用户给了会议链接时直接传，无需先 `list`/`search` 定位 `meeting_id`。仅支持企微会议入会链接（`https://work.weixin.qq.com/webapp/tm/<token>`） |
 
 ## 返回字段（get）
 
