@@ -28,7 +28,7 @@
 | `checkbox` | bool 布尔值 | `true` |
 | `date_time` | string | 必须严格按照 `"YYYY-MM-DD HH:mm:ss"` 标准时间格式 |
 | `image` | CellImageValue 数组 | `[{"id": "xxx", "title": "图片", "imageUrl": "https://..."}]` |
-| `attachment` | CellAttachmentValue 数组 | `[{"id": "xxx", "title": "文件名", "fileUrl": "https://..."}]` |
+| `attachment` | CellAttachmentValue 数组 | `[{"id": "xxx", "title": "文件名", "fileUrl": "https://..."}]`；下载文件列附件前完整阅读 `references/smart-sheet-file-download.md` |
 | `user` | CellUserValue 数组 | 读取时返回 `[{"userId": "<userid>", "userName": "<姓名>"}]`；写入时优先传 `userName` 写入（若报错则改传 `userId`，通过 `wecomcli-contact` 技能获取） |
 | `url` | CellUrlValue 数组 | `[{"text": "链接名", "link": "https://..."}]` |
 | `select` | Option 数组 | `[{"id": "服务端返回的选项ID", "text": "选项A"}]` |
@@ -136,7 +136,8 @@ wecom-cli smartsheet files upload --json '{"media_id": "mcabc123...", "docid": "
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `title` | string | 文件名（读取返回字段，写入可不传） |
-| `fileUrl` | string | 文件 URL。通过 `wecom-cli smartsheet files upload` 上传非图片文件后，取返回的 `url` 写入。详见“上传附件到文档空间” |
+| `fileUrl` | string | 文件 URL。通过 `wecom-cli smartsheet files upload` 上传非图片文件后，取返回的 `url` 写入。详见“上传附件到文档空间”；下载时按 `references/smart-sheet-file-download.md` 原样传入 |
+| `fileType` | string | 附件存储来源（读取返回，写入不传）：`Wedrive` 表示企业微信微盘，`fileUrl` 为微盘分享链接；`SS_File` 表示智能表格附件存储，`fileUrl` 为 `*ss*` 前缀标识 |
 
 ### CellLocationValue（地理位置）
 

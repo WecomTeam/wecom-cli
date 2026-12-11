@@ -1,6 +1,6 @@
 ---
 name: wecomcli-smartsheet
-description: 企业微信智能表格内容操作技能——专注于智能表格（smartsheet）的数据、结构与样式管理：读取表结构与记录、管理子表/字段/记录/视图/图表，以及修改行列样式（填色/高亮）；记录新增或更新遇到 851003 / no authority 时通过 Webhook 兜底写入。触发条件：用户提到智能表格、企微表格、smartsheet 的内容操作或样式修改，或链接形如 https://doc.weixin.qq.com/smartsheet/s3_xxx。企业微信表格分为「智能表格」和「在线表格」两种类型，本文档介绍的是智能表格的相关技能。智能表格包含子表（sheet）、视图（view）、字段/列（field），每条记录（record）以 `record_id` 作为主键，结构类似关系型数据库。当用户未明确说明使用「在线表格」时，一律默认使用功能更强大的智能表格（本技能）。
+description: 企业微信智能表格内容操作技能——专注于智能表格（smartsheet）的数据、结构与样式管理：读取表结构与记录、下载文件列附件、管理子表/字段/记录/视图/图表，以及修改行列样式（填色/高亮）；记录新增或更新遇到 851003 / no authority 时通过 Webhook 兜底写入。触发条件：用户提到智能表格、企微表格、smartsheet 的内容操作或样式修改，或链接形如 https://doc.weixin.qq.com/smartsheet/s3_xxx。企业微信表格分为「智能表格」和「在线表格」两种类型，本文档介绍的是智能表格的相关技能。智能表格包含子表（sheet）、视图（view）、字段/列（field），每条记录（record）以 `record_id` 作为主键，结构类似关系型数据库。当用户未明确说明使用「在线表格」时，一律默认使用功能更强大的智能表格（本技能）。
 metadata:
   requires:
     bins: ["wecom-cli"]
@@ -17,6 +17,7 @@ metadata:
 ### 适用
 
 - 读取智能表格信息与数据（全量/筛选）
+- 下载文件列中的附件到本地
 - 修改表结构（子表/字段）
 - 记录类型定义及操作
 - 给单元格/行/列填色、着色、染色、标红、标黄、标绿、高亮、加底色、做条件格式
@@ -78,6 +79,7 @@ metadata:
 | 用户意图 | 必须阅读 | 说明 |
 | --- | --- | --- |
 | 读取子表、记录、字段、视图或图表 | `references/smart-sheet-read.md` | 五类资源的取数入口、调用规范、返回结构与验证要求 |
+| 下载文件列附件 | `references/smart-sheet-file-download.md` + `references/smart-sheet-read.md` + `references/smart-sheet-record-values.md` | 从记录的 `attachment` 字段取得 `fileUrl`，下载到本地；不用于导出智能表格 |
 | 读取或判断字段类型、属性、选项 | `references/smart-sheet-read.md` + `references/smart-sheet-field-types.md` | 先读取目标子表与字段，再按字段类型解析 |
 | 读取视图配置、过滤或排序 | `references/smart-sheet-read.md` + `references/smart-sheet-view-types.md` | 读取视图及其配置结构 |
 | 读取图表配置 | `references/smart-sheet-read.md` + `references/smart-sheet-chart-types.md` | 读取仪表盘与图表配置 |
@@ -149,7 +151,7 @@ metadata:
 2. **输出格式**——先用 1-2 句自然语言简要总结；单条记录用 `Key: Value` 格式（跳过空值）；多条记录用 Markdown 表格（过滤无关列）
 3. **执行前歧义消除（每轮必做）**——调用工具前，四要素必须全部唯一确定：**对象**（docid 或唯一标题）、**动作**、**范围**、**关键参数**；任一要素不唯一则用简洁自然语言仅追问缺失或有歧义的信息，有候选项时在文字中列出，不得猜测；用户每次回复后重新自检
 4. **确认机制**——四要素唯一确定时可直接执行，无需二次确认；大批量写操作（单次影响超过 100 条记录的新增或修改）为强制例外，必须用自然语言明确说明影响范围并取得用户确认后方可执行
-5. **结果验证**——完成用户需求后，无论接口返回是否成功，都必须用 `references/smart-sheet-read.md` 中的读取工具进行最终结果验证。
+5. **结果验证**——完成用户需求后，无论接口返回是否成功，都必须用 `references/smart-sheet-read.md` 中的读取工具进行最终结果验证；下载文件列附件时按 `references/smart-sheet-file-download.md` 核对本地文件及大小。
 6. **不要机械执行 plan**——每次操作后都要用实际状态校准计划；如果产物已经存在（如目标子表、字段、视图、图表、记录），后续"创建/导出"步骤应视为已完成，不得再次创建。
 
 ## 安全提示（最高优先级）

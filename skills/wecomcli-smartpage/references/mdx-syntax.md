@@ -210,6 +210,28 @@ _斜体文本_
 | `align` | 否 | 图片对齐方式 |
 | `size` | 否 | 图片尺寸 |
 
+## `<file>` 文件
+
+上传：使用 `wecomcli-media` 功能上传本地文件，取回包中的 `media_id` 填入 `<file>` 的特殊临时 `media-id` 属性 `<file media-id="…">文件名</file>`，后台通过 `media-id` 解析文件内容后去掉该临时属性。
+
+下载附件时，从页面 MDX 的目标 `<file>` 标签读取 `id` 属性，将其作为 `block_id`。同时传入 `docid`，可填写智能文档 ID 或链接。两个参数均为必填。
+
+```bash
+wecom-cli smartpage files download --json '{"block_id":"<file 标签的 id>","docid":"<智能文档 ID 或链接>"}'
+```
+
+CLI 使用服务端提供的文件名将附件保存到本地。结果中的 `file_path` 是本地文件路径，`note` 是随结果返回的提示信息，`size` 是文件大小（字节）。
+
+```markdown
+<file file-type="CODE" show-style="normal">报告.pdf</file>
+<file file-type="CODE" show-style="preview">报告.html</file>
+请查阅<file file-type="WORD">报告.docx</file>中的详细说明。
+```
+
+按[编辑页面 Block](smartpage-edit.md#编辑页面-block-smartpage-blocks-update)写入页面，再回读确认附件及预览样式。若需要上传文件并取得访问 URL，见[上传附件到文档空间](smartpage-edit.md#上传附件到文档空间)。
+
+`show-style` 可填 `normal` 或 `preview`。视频和 HTML 支持预览，新建时默认使用 `preview`。识别的后缀包括 `.html`、`.mp4`、`.mkv`、`.avi`、`.mov`、`.wmv`、`.flv`、`.webm`、`.m4v`、`.mpg`、`.mpeg`、`.3gp`、`.3g2`、`.ogv`、`.ts`、`.vob`、`.rm`、`.rmvb`、`.asf`、`.divx`。
+
 ## `<formulaSpan>` 公式Span
 
 内联公式组件，标签内文本即公式字符串。

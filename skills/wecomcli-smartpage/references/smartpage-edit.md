@@ -83,30 +83,9 @@ wecom-cli smartpage pages get --json '<JSON参数>'
 
 ---
 
-## 上传附件到文档空间
+## 上传图片到文档空间
 
-将本地图片或其他文件（PDF、Office文档、`.zip` 压缩包等）上传到企业微信文档空间，返回文件对应的 URL。
-
-根据文件类型选择上传命令：
-
-- **图片**使用 `wecom-cli smartpage images upload`。
-- **PDF、Office 文件、`.zip` 压缩包等非图片文件**使用 `wecom-cli smartpage files upload`。
-
-两个命令的参数完全相同，文件内容支持两种传入方式（`file_path` / `media_id` 二选一，**优先使用 `file_path`**）：
-
-```bash
-# 图片 — 传本地文件路径（推荐）
-wecom-cli smartpage images upload --json '{"file_path": "<本地文件路径>", "docid": "<文档ID>"}'
-
-# 图片 — 传已上传的 media_id
-wecom-cli smartpage images upload --json '{"media_id": "<media_id>", "docid": "<文档ID>"}'
-
-# 非图片文件 — 传本地文件路径（推荐）
-wecom-cli smartpage files upload --json '{"file_path": "<本地文件路径>", "docid": "<文档ID>"}'
-
-# 非图片文件 — 传已上传的 media_id
-wecom-cli smartpage files upload --json '{"media_id": "<media_id>", "docid": "<文档ID>"}'
-```
+上传图片到企业微信文档空间，返回图片 URL。
 
 **入参：**
 
@@ -120,7 +99,7 @@ wecom-cli smartpage files upload --json '{"media_id": "<media_id>", "docid": "<�
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `url` | string | 上传后的文件访问 URL。图片返回直接图片资源 URL，通常形如 `https://w...qpic.cn/...`；非图片文件返回文件分享链接，通常形如 `https://d...qq.com/...?k=...` |
+| `url` | string | 图片资源 URL，通常形如 `https://w...qpic.cn/...` |
 
 **调用示例：**
 
@@ -130,12 +109,6 @@ wecom-cli smartpage images upload --json '{"file_path": "/path/to/image.png", "d
 
 # 上传图片（已有 media_id）
 wecom-cli smartpage images upload --json '{"media_id": "mcabc123...", "docid": "a1_xxx"}'
-
-# 上传非图片文件（本地路径）
-wecom-cli smartpage files upload --json '{"file_path": "/path/to/report.pdf", "docid": "a1_xxx"}'
-
-# 上传非图片文件（已有 media_id）
-wecom-cli smartpage files upload --json '{"media_id": "mcabc123...", "docid": "a1_xxx"}'
 ```
 
 **成功示例：**

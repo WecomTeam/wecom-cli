@@ -1,6 +1,6 @@
 ---
 name: wecomcli-doc
-description: 企业微信在线 doc 文档技能。能够新建 doc、导入本地 .doc/.docx/.txt 为 doc、读取 doc 内容、向 doc 追加或覆盖写入。仅当用户明确出现「doc」「docx」「word」「在线文档」「office 文档」等强类型词，或提供 https://doc.weixin.qq.com/doc/xxx 链接时才使用本技能。用户说"文档""新建文档""写文档""整理成文档""输出到文档"等未指定类型的泛化表达，一律使用 wecomcli-smartpage。
+description: 企业微信「在线文档」技能，负责三类文档——在线 doc 文档 / 流程图文档（flowchart）/ 脑图文档（mind，思维导图）。触发信号有两类：(1) 关键词——「doc文档 / Word / .docx / .doc」「流程图文档 / 脑图文档 / 思维导图文档」「画流程图 / 画张流程图 / 画脑图」（产出在线流程图 / 脑图文档，**不是图片生成**；要画在智能文档页面内 → wecomcli-smartpage）(2) 链接或类型标识——链接形如 https://doc.weixin.qq.com/<type>/xxx 且 type 为 doc、flowchart、mind。用户说"文档""新建文档""写文档""整理成文档""输出到文档"等未指定类型的泛化表达，一律使用 wecomcli-smartpage。
 metadata:
   requires:
     bins: ["wecom-cli"]
@@ -10,15 +10,14 @@ metadata:
 
 > 执行任何 `wecom-cli` 命令前，必须先读取并完成 `wecomcli-shared` 技能的公共前置检查。
 
-资源型 skill，负责doc文档（`doc`）的新建、导入与内容读写。
-
 ## 适用范围
 
 ### 适用
 
-- 新建 / 导入企微 doc 文档
-- 读取 doc 文档内容
-- 向 doc 文档追加一行 / 覆盖写入doc 文档
+- 在线 doc 文档：新建 / 导入 / 读取 / 编辑
+- 本地 Word 文件：新建本地 Word文件
+- 在线流程图文档：新建空白图、用 mermaid 或 `.mmd` / `.mermaid` 文件导入带内容的图、读取与修改已有在线流程图、查询与新增画布
+- 在线思维导图文档：新建空白思维导图、根据 Markdown 层级创建脑图、导入 XMind / 整图覆盖、读取思维导图、查询画布信息与读取指定画布内容
 
 ### 不适用
 
@@ -26,6 +25,7 @@ metadata:
 - 在线表格操作 → 改用 `wecomcli-sheet`
 - 智能表格操作 → 改用 `wecomcli-smartsheet`
 - 含字段 / 记录 / 筛选 / 排序 / 统计 / 分组等结构化数据语义 → 改用 `wecomcli-smartsheet` 或 `wecomcli-smartpage`（禁止用 doc + markdown 静态表格变通）
+- 编辑脑图文档 → 直接告知用户不支持
 
 ### 易混淆场景路由
 
@@ -35,84 +35,14 @@ metadata:
 
 ## 接口路由表
 
-路由表第二列若是 `references/xxx.md` 链接 → 必须先用 `read` 工具读完该文件，再构造命令。
+路由表第二列若是 `references/xxx.md` 链接 → 必须先用 `read` 工具读完该文件，再构造命令
 
-| 用户意图 | 参考位置                                                          |
-|---|---------------------------------------------------------------|
-| 从零开始新建doc文档 | 见下方「新建doc文档」                                                  |
-| 用户已有本地文件，要求写入 / 创建 / 新建企微doc文档 | 见下方「导入doc文档」                                                  |
-| 读取doc文档内容 | 见下方「读取doc文档内容」                                                |
-| 追加文本到doc文档末尾 | [+contents-append](references/doc-contents-append.md)       |
-| 全量覆盖doc文档内容 | [+contents-overwrite](references/doc-contents-overwrite.md) |
-
-### 写入语义裁定（追加 vs 覆盖）
-
-- 默认追加：用户用「写入 / 写到 / 记录 / 补充 / 加进去 / 记一下」等中性动词，且未明确要求清空或替换时，一律走 `append`（追加，不破坏原有内容）。
-- 仅显式覆盖：仅当用户明确出现「覆盖 / 重写 / 替换 / 清空重写 / 整个换成」等强语义词时，才走 `overwrite`。
-
-## 接口详述
-
-### 新建doc文档
-
-仅适用于用户**没有本地文件，需要从零开始创建doc文档**的场景，统一走「生成 `.docx` → 导入」两步流程：
-
-1. 生成 `.docx` 文件：按 [+doc-create](references/doc-create.md) 生成 `.docx` 文件。
-2. 导入为企微doc文档：使用下方「导入doc文档」接口将生成的 `.docx` 文件导入为企微doc文档。
-
-### 导入doc文档
-
-把本地文件（`.doc` / `.docx` / `.txt`）导入为企微doc文档。
-
-**命令**
-
-```bash
-wecom-cli doc import --json '<JSON 参数>'
-```
-
-**参数**
-
-| 字段          | 类型 | 必填 | 默认值 | 语义 |
-|-------------|---|---|---|---|
-| `doc_type`  | string | 是 | `doc` | 固定为 `doc`（doc文档） |
-| `file_name` | string | 是 | — | 二进制文件名（含后缀），用于业务判断源文件类型 |
-| `file_path` | string | 是 | — | 源文件的本地绝对路径 |
-| `passwd`    | string | 否 | — | Office 文件加密密码（若有） |
-
-**返回**
-
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| `docid` | string | 导入完成后的文档 ID |
-| `url` | string | 导入完成后的访问链接 |
-| `task_status` | string | 任务状态枚举，如 `succ` 成功 |
-
-### 读取doc文档内容
-
-读取**doc文档**的文档内容。
-
-**命令**
-
-```bash
-wecom-cli doc contents get --json '<JSON 参数>'
-```
-
-**参数**
-
-| 字段 | 类型 | 必填 | 默认值 | 语义                                      |
-|---|---|----|---|-----------------------------------------|
-| `docid` | string | 是  | — | doc文档 ID                                |
-| `content_type` | string | 否  | `markdown` | 返回内容格式枚举：`text` / `markdown` / `ooxml`； |
-
-**返回**
-
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| `url` | string | 文档访问链接 |
-| `name` | string | 文档名称 |
-| `content` | string | 文档内容较短时直接返回的原文 |
-| `file_path` | string | 文档内容较长时自动落盘的**本地文件路径**；需用 Read 工具读取路径内文本后再展示 |
-| `document` | object | `content_type=ooxml` 时返回的文档对象 |
-| `version` | int | 文档版本号 |
+| 用户意图                                                         | 参考位置                                     |
+|--------------------------------------------------------------|------------------------------------------|
+| 管理本地Word文件：新建本地 Word 文件，如“写个Word”“生成一个.docx”“做份Word文件”       | [创建Word文件](references/doc-create.md) |
+| 管理在线doc文档：从零新建 / 导入本地 Word 文件 / 读取 / 编辑在线 doc 文档             | [在线doc文档管理](references/doc-process.md) |
+| 管理流程图文档：新建 / 用 mermaid 文件导入流程图 / 读取在线流程图内容 / 修改流程图 / 查询或新增画布 | [流程图文档管理](references/flowchart-process.md) |
+| 管理思维导图：新建 / 根据 Markdown 创建脑图 / 导入 XMind / 读取思维导图内容 / 读取指定画布  | [思维导图文档管理](references/mind-process.md) |
 
 ## 跨技能依赖
 
@@ -131,7 +61,6 @@ wecom-cli doc contents get --json '<JSON 参数>'
 ```
 [doc_name](doc_url)
 ```
-
 
 `docid` 是文档的唯一标识符，调用任何文档内容操作技能时均需提供。禁止自造 `docid`，按以下优先级获取：
 
