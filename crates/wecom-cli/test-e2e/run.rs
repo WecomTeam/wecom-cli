@@ -43,6 +43,14 @@ mod auth {
         use super::*;
         include!("cases/auth/002-auth-hidden-skip-auth-check/test.rs");
     }
+    mod refresh_exchange_failure_context {
+        use super::*;
+        include!("cases/auth/003-refresh-exchange-failure-context/test.rs");
+    }
+    mod refresh_persist_failure_readable {
+        use super::*;
+        include!("cases/auth/004-refresh-persist-failure-readable/test.rs");
+    }
 }
 
 // ── logging ─────────────────────────────────────────────────

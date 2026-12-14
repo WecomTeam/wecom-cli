@@ -45,7 +45,9 @@ impl std::fmt::Debug for AuthSession {
 pub enum RefreshOutcome {
     /// 依授权材料语义判定不应刷新（见 [`RefreshRejection`]）。
     Rejected(RefreshRejection),
-    /// 确实尝试了换取但失败（网络 / 后台错误 / 响应缺 token）。
+    /// 确实尝试了刷新但失败（换取链路失败，或新 token 落盘失败）。
+    ///
+    /// 载荷为原始失败原因，失败发生在哪一步由其类型与文案说明；上下文由调用方补充。
     Failed(Error),
 }
 
@@ -120,7 +122,8 @@ impl AuthSession {
     ///
     /// 刷新裁决完整内聚于本方法（调用方不做前置判断）：
     /// - env 来源 / 无同源 bot 凭据 → [`RefreshOutcome::Rejected`]（不应刷新）；
-    /// - 换取链路失败 → [`RefreshOutcome::Failed`]（尝试过但失败）。
+    /// - 换取链路失败 / 新 token 落盘失败 → [`RefreshOutcome::Failed`]（尝试过但失败，
+    ///   载荷已带上下文）。
     ///
     /// `stale_token` 为本次失败请求所用的 token；锁内双检——若凭据中的 token
     /// 已不同于它，说明并发请求已完成刷新，直接复用、不再重复换取。

@@ -30,7 +30,7 @@ pub struct MessageError {
 
 impl MessageError {
     /// Generic constructor — prefer the named category constructors below.
-    pub fn new(code: i64, error_type: &'static str, message: impl Into<String>) -> Self {
+    fn new(code: i64, error_type: &'static str, message: impl Into<String>) -> Self {
         Self {
             code,
             error_type,

@@ -148,10 +148,21 @@ impl TransportBackend for WecomBackend {
                         None => Err(err),
                     }
                 }
-                // 刷新本身失败：保持既有行为，回传原始错误并记日志。
+                // 刷新尝试过但失败：对外报原因自身的错误（原生 type / code），
+                // 只在 message 补充「本地授权凭证已过期 → 自动刷新失败」；
+                // 失败发生在换取还是落盘由 cause 的类型与文案说明。
+                // 后台业务错误（Api）同样补前缀：errcode 与原始 body 仍原样透传
+                // （`Api` 无 `error` 对象，`Context` 不改写其 JSON）。
                 Err(RefreshOutcome::Failed(refresh_err)) => {
-                    tracing::warn!(error = %refresh_err, "token refresh failed, returning the original error");
-                    Err(err)
+                    tracing::warn!(error = %refresh_err, original = %err, "token refresh failed");
+                    Err(crate::error::Error::Context {
+                        message: format!(
+                            "本地授权凭证已过期，自动刷新失败：{}",
+                            refresh_err.message()
+                        ),
+                        cause: Box::new(refresh_err),
+                    }
+                    .into())
                 }
             }
         })

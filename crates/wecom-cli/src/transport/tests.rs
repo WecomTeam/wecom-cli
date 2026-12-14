@@ -421,10 +421,133 @@ async fn refresh_reuses_execute_options_without_stale_auth() {
     }
 }
 
+/// P1：[WecomBackend] 换取失败且原因是后台业务错误 → 补前缀，errcode 与 body 仍透传
+/// 条件：业务请求 853004；引导端点返回 40001 invalid bot secret
+/// 断言：code 40001、message 带授权上下文、to_json 为原始 body；业务请求不重放
+#[tokio::test]
+async fn refresh_failure_returns_backend_api_error_with_context() {
+    let _guard = crate::env::TEST_ENV_LOCK.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    unsafe {
+        std::env::set_var(crate::env::CONFIG_DIR, dir.path());
+    }
+    async {
+        let server = MockServer::start().await;
+        let auth_url = format!("{}/bootstrap", server.uri());
+
+        Mock::given(method("POST"))
+            .and(path("/api"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "error": {"code": 853004, "message": "token expired"}
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/bootstrap"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "errcode": 40001, "errmsg": "invalid bot secret"
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let transport = wrapped_transport(
+            &server.uri(),
+            Some(auth::Bot::new("bot1".into(), "secret1".into())),
+            Some("tok-old"),
+            &auth_url,
+        );
+        let endpoint = ep(&server.uri(), "/api").with(RequireAuth);
+        let err = transport.invoke(&endpoint, json!({})).await.unwrap_err();
+
+        assert_eq!(err.code(), 40001);
+        assert_eq!(
+            err.message(),
+            "本地授权凭证已过期，自动刷新失败：invalid bot secret"
+        );
+        assert_json_eq!(
+            err.to_json(),
+            json!({"errcode": 40001, "errmsg": "invalid bot secret", "results_json": null})
+        );
+        server.verify().await;
+    }
+    .await;
+    unsafe {
+        std::env::remove_var(crate::env::CONFIG_DIR);
+    }
+}
+
+/// P1：[WecomBackend] 换到 token 但落盘失败 → 保留原因类别并补充认证上下文
+/// 条件：业务请求 853004；引导端点成功；credentials.enc 预置为目录使写入失败
+/// 断言：error.type == "IOError"、code == 893003、含 kind；message 含认证上下文；业务请求不重放
+#[tokio::test]
+async fn refresh_persist_failure_returns_io_error() {
+    let _guard = crate::env::TEST_ENV_LOCK.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("credentials.enc")).unwrap();
+    unsafe {
+        std::env::set_var(crate::env::CONFIG_DIR, dir.path());
+    }
+    async {
+        let server = MockServer::start().await;
+        let auth_url = format!("{}/bootstrap", server.uri());
+
+        Mock::given(method("POST"))
+            .and(path("/api"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "error": {"code": 853004, "message": "token expired"}
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/bootstrap"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({"errcode": 0, "token": "tok-new"})),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let transport = wrapped_transport(
+            &server.uri(),
+            Some(auth::Bot::new("bot1".into(), "secret1".into())),
+            Some("tok-old"),
+            &auth_url,
+        );
+        let endpoint = ep(&server.uri(), "/api").with(RequireAuth);
+        let err = transport.invoke(&endpoint, json!({})).await.unwrap_err();
+
+        let expected = "本地授权凭证已过期，自动刷新失败：";
+        let body = err.to_json();
+        assert_eq!(err.code(), wecom_error::codes::E_IO);
+        assert!(
+            err.message().starts_with(expected),
+            "message: {}",
+            err.message()
+        );
+        assert!(
+            err.message().contains("Failed to publish file"),
+            "message: {}",
+            err.message()
+        );
+        assert_eq!(body["error"]["type"], json!("IOError"));
+        assert_eq!(body["error"]["code"], json!(wecom_error::codes::E_IO));
+        assert_eq!(body["error"]["message"], json!(err.message()));
+        assert!(body["error"]["kind"].is_string(), "body: {body}");
+        server.verify().await;
+    }
+    .await;
+    unsafe {
+        std::env::remove_var(crate::env::CONFIG_DIR);
+    }
+}
+
 /// P0：[WecomBackend] 引导端点自身返回 853004 时不得重入刷新（自死锁回归）
 /// 条件：业务请求（携带 token）返回 853004；引导端点也返回 853004（FlatRes
 ///       信封将其转为 Error::Api{853004}）
-/// 断言：调用在超时内返回原错误（不得挂起）；引导端点仅命中一次
+/// 断言：调用在超时内返回引导端点的 Api 错误（853004，message 带授权上下文）；引导端点仅命中一次
 #[tokio::test]
 async fn bootstrap_853004_does_not_reenter_refresh() {
     // 隔离凭据目录：避免命中本机真实 credentials.enc 干扰刷新路径。
@@ -474,15 +597,14 @@ async fn bootstrap_853004_does_not_reenter_refresh() {
         .await
         .expect("must not deadlock on bootstrap 853004")
         .unwrap_err();
-        assert!(
-            matches!(
-                err,
-                wecom_transport::Error::Api {
-                    code: Some(853004),
-                    ..
-                }
-            ),
-            "expected the original 853004 error, got {err:?}"
+        assert_eq!(err.code(), 853004);
+        assert_eq!(
+            err.message(),
+            "本地授权凭证已过期，自动刷新失败：token expired"
+        );
+        assert_json_eq!(
+            err.to_json(),
+            json!({"errcode": 853004, "errmsg": "token expired", "results_json": null})
         );
         server.verify().await;
     }
