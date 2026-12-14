@@ -1,6 +1,6 @@
 {
   "name": "@wecom/cli",
-  "version": "1.3.5",
+  "version": "1.3.6",
   "description": "The official CLI for WeCom",
   "keywords": [
     "wecom-cli"

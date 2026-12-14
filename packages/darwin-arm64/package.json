@@ -1,6 +1,6 @@
 {
   "name": "@wecom/cli-darwin-arm64",
-  "version": "1.3.5",
+  "version": "1.3.6",
   "description": "The darwin-arm64 binary for @wecom/cli",
   "license": "MIT",
   "files": [
