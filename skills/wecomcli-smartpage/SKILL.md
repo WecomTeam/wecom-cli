@@ -76,7 +76,7 @@ metadata:
 | 全量覆盖页面内容 | [编辑 API — 覆盖页面内容](references/smartpage-edit.md#覆盖页面内容-smartpage-pages-overwrite) |
 | 修改/替换/删除/插入页面里某个组件（block 级） | [编辑 API — 编辑页面 Block](references/smartpage-edit.md#编辑页面-block-smartpage-blocks-update) |
 | 上传本地图片到智能文档 | [编辑 API — 上传附件到文档空间](references/smartpage-edit.md#上传附件到文档空间) |
-| 上传/导入/下载 HTML、PDF、Office 文档、压缩包等非图片文件 | [MDX 文件组件](mdx-syntax.md#file-文件) |
+| 上传/导入/下载 HTML、PDF、Office 文档、压缩包等非图片文件 | [MDX 文件组件](references/mdx-syntax.md#file-文件) |
 | 读取并修改已有智能文档内容（多接口编排工作流） | [编辑 API — 工作流二](references/smartpage-edit.md#工作流二-读取并修改已有智能文档内容) |
 | 获取智能文档内置的数据表（拿到表 ID 再委托 `wecomcli-smartsheet`） | [编辑 API — 获取关联数据表信息](references/smartpage-edit.md#获取关联的数据表信息-smartpage-databases-get) |
 | 查 MDX 语法 | [MDX 语法参考](references/mdx-syntax.md) |
